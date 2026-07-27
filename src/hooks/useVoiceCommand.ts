@@ -18,12 +18,63 @@ type SpeechRecognitionEventLike = {
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike
 
+const API_BASE = import.meta.env.VITE_ALLMIND_API ?? ''
+
+let ttsAvailable: boolean | null = null
+let activeAudio: HTMLAudioElement | null = null
+let activeObjectUrl: string | null = null
+
 function getRecognitionCtor(): SpeechRecognitionCtor | null {
   const w = window as Window & {
     SpeechRecognition?: SpeechRecognitionCtor
     webkitSpeechRecognition?: SpeechRecognitionCtor
   }
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
+}
+
+function stopNeuralPlayback() {
+  if (activeAudio) {
+    activeAudio.pause()
+    activeAudio.src = ''
+    activeAudio = null
+  }
+  if (activeObjectUrl) {
+    URL.revokeObjectURL(activeObjectUrl)
+    activeObjectUrl = null
+  }
+  if (typeof window !== 'undefined' && window.speechSynthesis) {
+    window.speechSynthesis.cancel()
+  }
+}
+
+function speakBrowserFallback(text: string) {
+  if (typeof window === 'undefined' || !window.speechSynthesis) return
+  window.speechSynthesis.cancel()
+  const utter = new SpeechSynthesisUtterance(text)
+  utter.rate = 0.95
+  utter.pitch = 0.75
+  utter.volume = 0.85
+  const voices = window.speechSynthesis.getVoices()
+  const preferred =
+    voices.find((v) => /en(-|_)GB/i.test(v.lang) && /male|daniel|google uk/i.test(v.name)) ??
+    voices.find((v) => /en/i.test(v.lang))
+  if (preferred) utter.voice = preferred
+  window.speechSynthesis.speak(utter)
+}
+
+async function refreshTtsAvailability() {
+  try {
+    const res = await fetch(`${API_BASE}/api/health`)
+    const data = (await res.json()) as { tts?: boolean }
+    ttsAvailable = Boolean(data.tts)
+  } catch {
+    ttsAvailable = false
+  }
+  return ttsAvailable
+}
+
+export async function refreshAllmindVoiceLink() {
+  return refreshTtsAvailability()
 }
 
 export function useVoiceCommand(onTranscript: (text: string) => void) {
@@ -36,6 +87,7 @@ export function useVoiceCommand(onTranscript: (text: string) => void) {
 
   useEffect(() => {
     setSupported(Boolean(getRecognitionCtor()))
+    void refreshTtsAvailability()
   }, [])
 
   const stop = useCallback(() => {
@@ -92,17 +144,48 @@ export function useVoiceCommand(onTranscript: (text: string) => void) {
   return { supported, listening, error, start, stop, toggle }
 }
 
-export function speakAllmind(text: string) {
-  if (typeof window === 'undefined' || !window.speechSynthesis) return
-  window.speechSynthesis.cancel()
-  const utter = new SpeechSynthesisUtterance(text)
-  utter.rate = 0.95
-  utter.pitch = 0.75
-  utter.volume = 0.85
-  const voices = window.speechSynthesis.getVoices()
-  const preferred =
-    voices.find((v) => /en(-|_)GB/i.test(v.lang) && /male|daniel|google uk/i.test(v.name)) ??
-    voices.find((v) => /en/i.test(v.lang))
-  if (preferred) utter.voice = preferred
-  window.speechSynthesis.speak(utter)
+/** Speak with ElevenLabs neural voice via /api/tts; falls back to Web Speech. */
+export async function speakAllmind(text: string) {
+  const cleaned = text.trim()
+  if (!cleaned) return
+
+  stopNeuralPlayback()
+
+  if (ttsAvailable === null) {
+    await refreshTtsAvailability()
+  }
+
+  if (!ttsAvailable) {
+    speakBrowserFallback(cleaned)
+    return
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/tts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: cleaned }),
+    })
+
+    if (!res.ok) {
+      ttsAvailable = false
+      speakBrowserFallback(cleaned)
+      return
+    }
+
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    activeObjectUrl = url
+    const audio = new Audio(url)
+    activeAudio = audio
+    audio.onended = () => stopNeuralPlayback()
+    audio.onerror = () => {
+      stopNeuralPlayback()
+      speakBrowserFallback(cleaned)
+    }
+    await audio.play()
+  } catch {
+    ttsAvailable = false
+    speakBrowserFallback(cleaned)
+  }
 }

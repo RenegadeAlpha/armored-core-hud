@@ -4,12 +4,14 @@ import { CommandBar } from './components/CommandBar'
 import { CoreOrb } from './components/CoreOrb'
 import { FrameSchematic } from './components/FrameSchematic'
 import { MissionBriefing, type Mission } from './components/MissionBriefing'
+import { SettingsPanel } from './components/SettingsPanel'
 import { SystemLog, type LogEntry } from './components/SystemLog'
 import { StatusPanel } from './components/StatusPanel'
 import { TacticalRadar } from './components/TacticalRadar'
 import { WeaponPanel } from './components/WeaponPanel'
-import { SYSTEM_LINES, useTelemetry } from './hooks/useTelemetry'
-import { speakAllmind, useVoiceCommand } from './hooks/useVoiceCommand'
+import { useAllmindAgent } from './hooks/useAllmindAgent'
+import { useTelemetry } from './hooks/useTelemetry'
+import { speakAllmind, refreshAllmindVoiceLink, useVoiceCommand } from './hooks/useVoiceCommand'
 import './App.css'
 
 const ACViewer3D = lazy(() =>
@@ -18,36 +20,15 @@ const ACViewer3D = lazy(() =>
 
 type Mode = 'hud' | 'briefing' | 'assembly'
 
-function respondToCommand(cmd: string): { text: string; tone: LogEntry['tone']; mode?: Mode } {
+function localUiRoute(cmd: string): { text: string; tone: LogEntry['tone']; mode: Mode } | null {
   const q = cmd.toLowerCase()
-  if (q.includes('status') || q.includes('ap') || q.includes('integrity')) {
-    return { text: 'Frame integrity within combat parameters. Generator stable. Continue sortie.', tone: 'teal' }
+  if (/\b(assembly|viewer|3d|frame bay)\b/.test(q)) {
+    return { text: 'Opening assembly bay.', tone: 'teal', mode: 'assembly' }
   }
-  if (q.includes('weapon') || q.includes('ammo') || q.includes('arm')) {
-    return { text: 'Weapon bays synchronized. HU-BEN cyclic rate optimal. Songbirds primed.', tone: 'ember' }
+  if (/\b(brief|mission|objective|sortie package)\b/.test(q)) {
+    return { text: 'Uplinking sortie packages.', tone: 'ember', mode: 'briefing' }
   }
-  if (q.includes('scan') || q.includes('radar') || q.includes('target')) {
-    return { text: 'Tactical sweep active. Hostile AC signature — Arquebus design. Engage at will.', tone: 'ember' }
-  }
-  if (q.includes('boost') || q.includes('assault') || q.includes('en')) {
-    return { text: 'Assault boost capacitors charged. EN recovery profile: aggressive.', tone: 'teal' }
-  }
-  if (q.includes('coral') || q.includes('rubicon')) {
-    return { text: 'Coral density rising. ALLMIND advises caution — neural feedback risk elevated.', tone: 'ember' }
-  }
-  if (q.includes('assembly') || q.includes('viewer') || q.includes('frame') || q.includes('3d')) {
-    return { text: 'Opening assembly bay. Inspect your Armored Core.', tone: 'teal', mode: 'assembly' }
-  }
-  if (q.includes('brief') || q.includes('mission') || q.includes('objective') || q.includes('sortie')) {
-    return { text: 'Uplinking sortie packages. Review briefing and accept when ready.', tone: 'ember', mode: 'briefing' }
-  }
-  if (q.includes('help') || q.includes('command')) {
-    return {
-      text: 'Directives: status · weapons · scan · boost · coral · mission · assembly · voice',
-      tone: 'normal',
-    }
-  }
-  return { text: `Acknowledged: “${cmd}”. Processing through neural combat mesh…`, tone: 'normal' }
+  return null
 }
 
 export default function App() {
@@ -55,18 +36,26 @@ export default function App() {
   const [speaking, setSpeaking] = useState(false)
   const [clock, setClock] = useState('')
   const [mode, setMode] = useState<Mode>('hud')
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [activeMission, setActiveMission] = useState<Mission | null>(null)
   const [log, setLog] = useState<LogEntry[]>([
     { id: 1, text: 'Neural link established — pilot confirmed', tone: 'teal' },
     { id: 2, text: 'ALLMIND combat OS online', tone: 'ember' },
-    { id: 3, text: 'Voice uplink armed — tap VOICE or speak a directive', tone: 'normal' },
+    { id: 3, text: 'LLM uplink + Telegram low-signal channel ready', tone: 'normal' },
   ])
   const telemetry = useTelemetry(booted)
+  const { ask, busy, online, checkHealth } = useAllmindAgent()
 
   useEffect(() => {
     const t = window.setTimeout(() => setBooted(true), 1600)
     return () => clearTimeout(t)
   }, [])
+
+  useEffect(() => {
+    void checkHealth()
+    const id = window.setInterval(() => void checkHealth(), 20000)
+    return () => clearInterval(id)
+  }, [checkHealth])
 
   useEffect(() => {
     const update = () => {
@@ -80,41 +69,41 @@ export default function App() {
     return () => clearInterval(id)
   }, [])
 
-  useEffect(() => {
-    if (!booted) return
-    let i = 0
-    const id = window.setInterval(() => {
-      const text = SYSTEM_LINES[i % SYSTEM_LINES.length]
-      i += 1
-      setLog((prev) => {
-        const next: LogEntry = {
-          id: Date.now(),
-          text,
-          tone: text.toLowerCase().includes('coral') || text.toLowerCase().includes('enemy') ? 'ember' : 'normal',
-        }
-        return [...prev.slice(-7), next]
-      })
-    }, 4200)
-    return () => clearInterval(id)
-  }, [booted])
-
   const pushLog = useCallback((text: string, tone: LogEntry['tone'] = 'normal') => {
-    setLog((prev) => [...prev.slice(-7), { id: Date.now(), text, tone }])
+    setLog((prev) => [...prev.slice(-10), { id: Date.now() + Math.random(), text, tone }])
   }, [])
 
   const onCommand = useCallback(
-    (cmd: string) => {
+    async (cmd: string) => {
       pushLog(`PILOT › ${cmd}`, 'teal')
       setSpeaking(true)
-      window.setTimeout(() => {
-        const res = respondToCommand(cmd)
-        pushLog(`ALLMIND › ${res.text}`, res.tone)
-        speakAllmind(res.text)
-        if (res.mode) setMode(res.mode)
+
+      const local = localUiRoute(cmd)
+      if (local) {
+        pushLog(`ALLMIND › ${local.text}`, local.tone)
+        speakAllmind(local.text)
+        setMode(local.mode)
         setSpeaking(false)
-      }, 700 + Math.random() * 500)
+        return
+      }
+
+      try {
+        const reply = await ask(cmd, (event) => {
+          if (event.type === 'status') pushLog(`SYS › ${event.text}`, 'normal')
+          if (event.type === 'tool') pushLog(`TOOL › ${event.name}`, 'ember')
+          if (event.type === 'tool_result') pushLog(`RESULT › ${event.summary}`, 'teal')
+        })
+        pushLog(`ALLMIND › ${reply}`, 'ember')
+        speakAllmind(reply)
+      } catch (err) {
+        const text = err instanceof Error ? err.message : String(err)
+        pushLog(`ALLMIND › Uplink fault: ${text}`, 'ember')
+        speakAllmind('Uplink fault. Check the neural server configuration.')
+      } finally {
+        setSpeaking(false)
+      }
     },
-    [pushLog],
+    [ask, pushLog],
   )
 
   const voice = useVoiceCommand(onCommand)
@@ -124,7 +113,12 @@ export default function App() {
     setMode('hud')
     pushLog(`SORTIE ACCEPTED › ${mission.codename}`, 'ember')
     speakAllmind(`Sortie accepted. ${mission.codename}. ${mission.primary}`)
+    void ask(
+      `Pilot accepted sortie ${mission.codename} in ${mission.sector}. Primary: ${mission.primary}. Remember this as the active mission.`,
+    )
   }
+
+  const linkLabel = online === null ? 'LINK CHECK…' : online ? 'LLM ONLINE' : 'LLM OFFLINE'
 
   return (
     <div className="hud-root">
@@ -187,7 +181,21 @@ export default function App() {
           <span className="sep" />
           <span>{clock}</span>
           <span className="sep" />
-          <span className="online">LINK STABLE</span>
+          <span className={online ? 'online' : 'offline'}>{linkLabel}</span>
+          <button
+            type="button"
+            className={`settings-gear ${settingsOpen ? 'active' : ''}`}
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Open settings"
+            title="Settings"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.1 7.1 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 14.9 2h-3.8a.5.5 0 0 0-.49.42l-.36 2.54c-.58.23-1.12.54-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L3.71 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.23.4.32.6.22l2.39-.96c.5.4 1.05.72 1.63.94l.36 2.54c.05.24.25.42.49.42h3.8c.24 0 .44-.18.49-.42l.36-2.54c.58-.23 1.12-.54 1.63-.94l2.39.96c.23.1.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7Z"
+              />
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -199,20 +207,22 @@ export default function App() {
 
         <section className="col col-center">
           <div className="center-stage">
-            <CoreOrb speaking={speaking || voice.listening} intensity={telemetry.en / 42} />
+            <CoreOrb speaking={speaking || voice.listening || busy} intensity={telemetry.en / 42} />
             <FrameSchematic />
             <div className="center-copy">
               <h1>RAVEN</h1>
               <p>
-                {activeMission
-                  ? `Active: ${activeMission.codename} — ${activeMission.sector}`
-                  : 'Pilot uplink active. Speak or type a directive.'}
+                {busy
+                  ? 'ALLMIND processing directive…'
+                  : activeMission
+                    ? `Active: ${activeMission.codename} — ${activeMission.sector}`
+                    : 'Ask anything. Low signal? Use Telegram.'}
               </p>
             </div>
           </div>
           <CommandBar
             onCommand={onCommand}
-            disabled={!booted}
+            disabled={!booted || busy}
             voiceSupported={voice.supported}
             listening={voice.listening}
             onToggleVoice={voice.toggle}
@@ -229,16 +239,26 @@ export default function App() {
       <footer className="bottom-bar">
         <span>FCS: VER. 3.1.9</span>
         <span>GENERATOR: DOH-N-1211</span>
-        <span>OS: ALLMIND.6.42</span>
-        <span>CORAL WATCH: AMBER</span>
+        <span>OS: ALLMIND.AGENT</span>
+        <span>TG: LOW-SIGNAL CHANNEL</span>
       </footer>
 
       <AnimatePresence>
         {mode === 'briefing' ? (
-          <MissionBriefing
+          <MissionBriefing open onClose={() => setMode('hud')} onAccept={onAcceptMission} />
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {settingsOpen ? (
+          <SettingsPanel
             open
-            onClose={() => setMode('hud')}
-            onAccept={onAcceptMission}
+            onClose={() => setSettingsOpen(false)}
+            onSaved={() => {
+              void checkHealth()
+              void refreshAllmindVoiceLink()
+              pushLog('SYS › Uplink credentials updated via Settings', 'teal')
+            }}
           />
         ) : null}
       </AnimatePresence>
