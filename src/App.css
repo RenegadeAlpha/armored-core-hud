@@ -202,6 +202,10 @@ body {
   color: var(--teal-bright);
 }
 
+.top-meta .offline {
+  color: var(--crit);
+}
+
 .hud-layout {
   flex: 1;
   display: grid;
