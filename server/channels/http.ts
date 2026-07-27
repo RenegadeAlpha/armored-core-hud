@@ -3,6 +3,7 @@ import express from 'express'
 import { config } from '../config.js'
 import { runAgent } from '../agent/brain.js'
 import { dueTasks, listMemories, listTasks } from '../db.js'
+import { streamSpeech, ttsReady } from '../tts/elevenlabs.js'
 
 export function createHttpApp() {
   const app = express()
@@ -19,7 +20,9 @@ export function createHttpApp() {
       service: 'ALLMIND',
       llm: Boolean(config.openaiApiKey),
       telegram: Boolean(config.telegramBotToken),
+      tts: ttsReady(),
       model: config.openaiModel,
+      ttsModel: config.elevenLabsModel,
     })
   })
 
@@ -29,6 +32,36 @@ export function createHttpApp() {
       due: dueTasks(),
       memories: listMemories(10),
     })
+  })
+
+  app.post('/api/tts', async (req, res) => {
+    const text = String(req.body?.text ?? '').trim()
+    if (!text) {
+      res.status(400).json({ error: 'text required' })
+      return
+    }
+    if (!ttsReady()) {
+      res.status(503).json({
+        error:
+          'ElevenLabs TTS not configured. Set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID in .env',
+      })
+      return
+    }
+
+    try {
+      const stream = await streamSpeech(text)
+      res.setHeader('Content-Type', 'audio/mpeg')
+      res.setHeader('Cache-Control', 'no-store')
+      stream.on('error', (err) => {
+        console.error('[tts] stream error', err)
+        if (!res.headersSent) res.status(500).json({ error: 'TTS stream fault' })
+        else res.destroy(err)
+      })
+      stream.pipe(res)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      res.status(500).json({ error: message })
+    }
   })
 
   app.post('/api/chat', async (req, res) => {

@@ -1,12 +1,13 @@
 # ALLMIND — Armored Core Neural Interface
 
-Jarvis-style combat HUD with a **real AI agent brain**, persistent memory, tools, and a **Telegram low-signal text channel**.
+Jarvis-style combat HUD with a **real AI agent brain**, persistent memory, tools, **ElevenLabs custom TTS**, and a **Telegram low-signal text channel**.
 
 ## Quick start
 
 ```bash
 cp .env.example .env
 # set OPENAI_API_KEY (or OpenRouter-compatible key + OPENAI_BASE_URL)
+# set ELEVENLABS_API_KEY (+ optional custom ELEVENLABS_VOICE_ID)
 # optional: TELEGRAM_BOT_TOKEN + TELEGRAM_ALLOWED_USER_IDS
 
 npm install
@@ -15,6 +16,18 @@ npm run dev
 
 - HUD: http://localhost:5173  
 - Agent API: http://localhost:8787/api/health  
+
+### Custom ALLMIND voice (ElevenLabs)
+
+1. Create an API key at [elevenlabs.io](https://elevenlabs.io)
+2. Prefer **Voice Design** (or Instant Clone of a voice you own/license):
+   - Prompt idea: *Calm, precise, slightly clinical male neural interface AI. Neutral-British cadence. Low warmth, measured pacing, no cartoon affect.*
+3. Set in `.env`:
+   - `ELEVENLABS_API_KEY=…`
+   - `ELEVENLABS_VOICE_ID=…` (defaults to library voice **Adam** until you lock your design)
+   - `ELEVENLABS_MODEL=eleven_flash_v2_5` (low-latency agent replies)
+4. HUD replies stream from `POST /api/tts`. If TTS is offline, the browser Web Speech fallback is used.
+5. Telegram sends a voice note after the text reply when `TELEGRAM_VOICE_REPLIES=true` (default) and TTS is configured.
 
 ### Telegram (poor data / text fallback)
 
@@ -28,19 +41,20 @@ npm run dev
 | Feature | Notes |
 |--------|--------|
 | LLM chat | OpenAI-compatible Chat Completions + tool loop |
-| Voice I/O | Browser mic + spoken replies |
+| Custom TTS | ElevenLabs Flash voice via `/api/tts` (+ Web Speech fallback) |
+| Voice I/O | Browser mic + neural spoken replies |
 | Memory | SQLite durable facts across HUD + Telegram |
 | Tasks / reminders | Create, list, complete |
 | Web search | DuckDuckGo Instant Answer |
 | Weather | Open-Meteo |
 | Mission briefing + 3D AC bay | HUD modes |
-| Telegram channel | Text when cellular data is weak |
+| Telegram channel | Text + optional ALLMIND voice notes |
 
 ## Architecture
 
 ```
 HUD / Voice ──┐
-              ├──► Express agent (tools + memory) ──► OpenAI-compatible LLM
+              ├──► Express agent (tools + memory + ElevenLabs TTS) ──► OpenAI-compatible LLM
 Telegram ─────┘
 ```
 

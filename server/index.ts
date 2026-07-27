@@ -10,5 +10,10 @@ app.listen(config.port, config.host, () => {
   if (!config.openaiApiKey) {
     console.warn('[allmind] OPENAI_API_KEY missing — chat will fail until configured')
   }
+  if (!config.elevenLabsApiKey) {
+    console.warn('[allmind] ELEVENLABS_API_KEY missing — HUD/Telegram will use Web Speech / text only')
+  } else {
+    console.log(`[allmind] ElevenLabs TTS ready · voice ${config.elevenLabsVoiceId} · ${config.elevenLabsModel}`)
+  }
   startTelegramBot()
 })

@@ -10,7 +10,9 @@ Feature plan distilled from what people actually ask for in modern AI assistants
 - [x] Tasks / reminders
 - [x] Web search + weather + clock tools
 - [x] Voice input / TTS on HUD
+- [x] ElevenLabs custom neural TTS (`/api/tts`, Flash model, Web Speech fallback)
 - [x] Telegram text channel (low-signal fallback)
+- [x] Telegram ALLMIND voice notes (same ElevenLabs voice)
 - [x] Shared memory across HUD + Telegram
 - [x] Mission briefing + 3D assembly bay (themed)
 
@@ -31,7 +33,7 @@ Feature plan distilled from what people actually ask for in modern AI assistants
 - [ ] Image generation (optional, gated)
 - [ ] Wake word (“ALLMIND” / “Hey ALLMIND”)
 - [ ] Continuous conversation mode (less push-to-talk)
-- [ ] Better TTS (neural voice / provider voices)
+- [x] Better TTS (ElevenLabs neural voice / custom voice_id)
 - [ ] Whisper / cloud STT fallback when Web Speech fails
 
 ## Phase 3 — Productivity connectors
