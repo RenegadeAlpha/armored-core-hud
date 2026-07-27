@@ -1,35 +1,53 @@
 # ALLMIND — Armored Core Neural Interface
 
-A Jarvis-style combat HUD themed around *Armored Core* (Rubicon / ALLMIND aesthetic).
+Jarvis-style combat HUD with a **real AI agent brain**, persistent memory, tools, and a **Telegram low-signal text channel**.
 
-## Run
+## Quick start
 
 ```bash
+cp .env.example .env
+# set OPENAI_API_KEY (or OpenRouter-compatible key + OPENAI_BASE_URL)
+# optional: TELEGRAM_BOT_TOKEN + TELEGRAM_ALLOWED_USER_IDS
+
 npm install
 npm run dev
 ```
 
-## Features
+- HUD: http://localhost:5173  
+- Agent API: http://localhost:8787/api/health  
 
-- Boot sequence into a full-screen neural combat interface
-- Live AP / EN / ACS / heat telemetry
-- Weapon bay readout and tactical radar sweep
-- Central ALLMIND core with AC frame schematic
-- **Voice commands** (Web Speech API) + ALLMIND spoken replies
-- **Mission briefing** screen with accept-sortie flow
-- **3D assembly bay** (orbit / zoom Melander-line AC)
-- Command bar — try `status`, `weapons`, `scan`, `boost`, `coral`, `mission`, `assembly`
+### Telegram (poor data / text fallback)
 
-### Modes
+1. Message [@BotFather](https://t.me/BotFather) → `/newbot` → copy token into `TELEGRAM_BOT_TOKEN`
+2. Get your user id from [@userinfobot](https://t.me/userinfobot) → `TELEGRAM_ALLOWED_USER_IDS=123456789`
+3. Restart `npm run agent` (or `npm run dev`)
+4. Open your bot and send a directive — same ALLMIND brain + shared durable memory as the HUD
 
-Use the top nav or voice/text:
+## What works now
 
-| Mode | How |
-|------|-----|
-| HUD | Default combat interface |
-| BRIEFING | Sortie packages (or say “mission”) |
-| ASSEMBLY | 3D frame viewer (or say “assembly”) |
+| Feature | Notes |
+|--------|--------|
+| LLM chat | OpenAI-compatible Chat Completions + tool loop |
+| Voice I/O | Browser mic + spoken replies |
+| Memory | SQLite durable facts across HUD + Telegram |
+| Tasks / reminders | Create, list, complete |
+| Web search | DuckDuckGo Instant Answer |
+| Weather | Open-Meteo |
+| Mission briefing + 3D AC bay | HUD modes |
+| Telegram channel | Text when cellular data is weak |
 
-## Stack
+## Architecture
 
-Vite · React · TypeScript · Framer Motion · Three.js / React Three Fiber
+```
+HUD / Voice ──┐
+              ├──► Express agent (tools + memory) ──► OpenAI-compatible LLM
+Telegram ─────┘
+```
+
+## Scripts
+
+- `npm run dev` — HUD + agent together  
+- `npm run dev:hud` — UI only  
+- `npm run agent` — API + Telegram only  
+
+See [ROADMAP.md](./ROADMAP.md) for the full assistant feature plan.
