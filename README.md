@@ -17,7 +17,15 @@ npm run dev
 - HUD: http://localhost:5173  
 - Agent API: http://localhost:8787/api/health  
 
-### Custom ALLMIND voice (ElevenLabs)
+## Settings (API keys)
+
+Open the **gear icon** next to the LLM status in the HUD top bar.
+
+- **LLM providers** — OpenAI, OpenRouter, Anthropic (via compatible gateway), Google Gemini (OpenAI-compatible), Groq, or custom base URL
+- **Voice / TTS** — ElevenLabs key + voice id
+- **Telegram** — bot token + allowed user ids
+
+Keys are saved locally in `data/settings.json` (gitignored). LLM/TTS apply immediately; Telegram token needs an agent restart.
 
 1. Create an API key at [elevenlabs.io](https://elevenlabs.io)
 2. Prefer **Voice Design** (or Instant Clone of a voice you own/license):

@@ -4,13 +4,14 @@ import { CommandBar } from './components/CommandBar'
 import { CoreOrb } from './components/CoreOrb'
 import { FrameSchematic } from './components/FrameSchematic'
 import { MissionBriefing, type Mission } from './components/MissionBriefing'
+import { SettingsPanel } from './components/SettingsPanel'
 import { SystemLog, type LogEntry } from './components/SystemLog'
 import { StatusPanel } from './components/StatusPanel'
 import { TacticalRadar } from './components/TacticalRadar'
 import { WeaponPanel } from './components/WeaponPanel'
 import { useAllmindAgent } from './hooks/useAllmindAgent'
 import { useTelemetry } from './hooks/useTelemetry'
-import { speakAllmind, useVoiceCommand } from './hooks/useVoiceCommand'
+import { speakAllmind, refreshAllmindVoiceLink, useVoiceCommand } from './hooks/useVoiceCommand'
 import './App.css'
 
 const ACViewer3D = lazy(() =>
@@ -35,6 +36,7 @@ export default function App() {
   const [speaking, setSpeaking] = useState(false)
   const [clock, setClock] = useState('')
   const [mode, setMode] = useState<Mode>('hud')
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [activeMission, setActiveMission] = useState<Mission | null>(null)
   const [log, setLog] = useState<LogEntry[]>([
     { id: 1, text: 'Neural link established — pilot confirmed', tone: 'teal' },
@@ -180,6 +182,20 @@ export default function App() {
           <span>{clock}</span>
           <span className="sep" />
           <span className={online ? 'online' : 'offline'}>{linkLabel}</span>
+          <button
+            type="button"
+            className={`settings-gear ${settingsOpen ? 'active' : ''}`}
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Open settings"
+            title="Settings"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.1 7.1 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 14.9 2h-3.8a.5.5 0 0 0-.49.42l-.36 2.54c-.58.23-1.12.54-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L3.71 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.23.4.32.6.22l2.39-.96c.5.4 1.05.72 1.63.94l.36 2.54c.05.24.25.42.49.42h3.8c.24 0 .44-.18.49-.42l.36-2.54c.58-.23 1.12-.54 1.63-.94l2.39.96c.23.1.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7Z"
+              />
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -230,6 +246,20 @@ export default function App() {
       <AnimatePresence>
         {mode === 'briefing' ? (
           <MissionBriefing open onClose={() => setMode('hud')} onAccept={onAcceptMission} />
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {settingsOpen ? (
+          <SettingsPanel
+            open
+            onClose={() => setSettingsOpen(false)}
+            onSaved={() => {
+              void checkHealth()
+              void refreshAllmindVoiceLink()
+              pushLog('SYS › Uplink credentials updated via Settings', 'teal')
+            }}
+          />
         ) : null}
       </AnimatePresence>
 

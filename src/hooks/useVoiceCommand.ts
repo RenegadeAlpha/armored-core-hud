@@ -73,6 +73,10 @@ async function refreshTtsAvailability() {
   return ttsAvailable
 }
 
+export async function refreshAllmindVoiceLink() {
+  return refreshTtsAvailability()
+}
+
 export function useVoiceCommand(onTranscript: (text: string) => void) {
   const [supported, setSupported] = useState(false)
   const [listening, setListening] = useState(false)

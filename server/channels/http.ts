@@ -3,6 +3,7 @@ import express from 'express'
 import { config } from '../config.js'
 import { runAgent } from '../agent/brain.js'
 import { dueTasks, listMemories, listTasks } from '../db.js'
+import { publicSettings, saveSettings, type AppSettings } from '../settings.js'
 import { streamSpeech, ttsReady } from '../tts/elevenlabs.js'
 
 export function createHttpApp() {
@@ -26,6 +27,26 @@ export function createHttpApp() {
     })
   })
 
+  app.get('/api/settings', (_req, res) => {
+    res.json(publicSettings())
+  })
+
+  app.post('/api/settings', (req, res) => {
+    try {
+      const body = (req.body ?? {}) as Partial<AppSettings>
+      saveSettings(body)
+      res.json({
+        ok: true,
+        settings: publicSettings(),
+        note: body.telegramBotToken
+          ? 'Telegram bot token changes apply on next agent restart.'
+          : undefined,
+      })
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) })
+    }
+  })
+
   app.get('/api/state', (_req, res) => {
     res.json({
       tasks: listTasks('open'),
@@ -42,8 +63,7 @@ export function createHttpApp() {
     }
     if (!ttsReady()) {
       res.status(503).json({
-        error:
-          'ElevenLabs TTS not configured. Set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID in .env',
+        error: 'ElevenLabs TTS not configured. Set ELEVENLABS_API_KEY in Settings or .env',
       })
       return
     }

@@ -38,7 +38,7 @@ export function isTtsConfigured() {
 export function assertLlmConfigured() {
   if (!config.openaiApiKey) {
     throw new Error(
-      'OPENAI_API_KEY is missing. Copy .env.example to .env and set your key (OpenAI or OpenRouter-compatible).',
+      'No LLM API key configured. Open Settings (gear) in the HUD or set OPENAI_API_KEY in .env.',
     )
   }
 }
