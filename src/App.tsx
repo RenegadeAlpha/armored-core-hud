@@ -1,16 +1,24 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { CommandBar } from './components/CommandBar'
 import { CoreOrb } from './components/CoreOrb'
 import { FrameSchematic } from './components/FrameSchematic'
+import { MissionBriefing, type Mission } from './components/MissionBriefing'
 import { SystemLog, type LogEntry } from './components/SystemLog'
 import { StatusPanel } from './components/StatusPanel'
 import { TacticalRadar } from './components/TacticalRadar'
 import { WeaponPanel } from './components/WeaponPanel'
 import { SYSTEM_LINES, useTelemetry } from './hooks/useTelemetry'
+import { speakAllmind, useVoiceCommand } from './hooks/useVoiceCommand'
 import './App.css'
 
-function respondToCommand(cmd: string): { text: string; tone: LogEntry['tone'] } {
+const ACViewer3D = lazy(() =>
+  import('./components/ACViewer3D').then((m) => ({ default: m.ACViewer3D })),
+)
+
+type Mode = 'hud' | 'briefing' | 'assembly'
+
+function respondToCommand(cmd: string): { text: string; tone: LogEntry['tone']; mode?: Mode } {
   const q = cmd.toLowerCase()
   if (q.includes('status') || q.includes('ap') || q.includes('integrity')) {
     return { text: 'Frame integrity within combat parameters. Generator stable. Continue sortie.', tone: 'teal' }
@@ -27,11 +35,17 @@ function respondToCommand(cmd: string): { text: string; tone: LogEntry['tone'] }
   if (q.includes('coral') || q.includes('rubicon')) {
     return { text: 'Coral density rising. ALLMIND advises caution — neural feedback risk elevated.', tone: 'ember' }
   }
-  if (q.includes('help') || q.includes('command')) {
-    return { text: 'Directives: status · weapons · scan · boost · coral · mission', tone: 'normal' }
+  if (q.includes('assembly') || q.includes('viewer') || q.includes('frame') || q.includes('3d')) {
+    return { text: 'Opening assembly bay. Inspect your Armored Core.', tone: 'teal', mode: 'assembly' }
   }
-  if (q.includes('mission') || q.includes('objective')) {
-    return { text: 'Primary: eliminate PCA heavy cavalry. Secondary: extract Coral sample. No retreat.', tone: 'ember' }
+  if (q.includes('brief') || q.includes('mission') || q.includes('objective') || q.includes('sortie')) {
+    return { text: 'Uplinking sortie packages. Review briefing and accept when ready.', tone: 'ember', mode: 'briefing' }
+  }
+  if (q.includes('help') || q.includes('command')) {
+    return {
+      text: 'Directives: status · weapons · scan · boost · coral · mission · assembly · voice',
+      tone: 'normal',
+    }
   }
   return { text: `Acknowledged: “${cmd}”. Processing through neural combat mesh…`, tone: 'normal' }
 }
@@ -40,10 +54,12 @@ export default function App() {
   const [booted, setBooted] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [clock, setClock] = useState('')
+  const [mode, setMode] = useState<Mode>('hud')
+  const [activeMission, setActiveMission] = useState<Mission | null>(null)
   const [log, setLog] = useState<LogEntry[]>([
     { id: 1, text: 'Neural link established — pilot confirmed', tone: 'teal' },
     { id: 2, text: 'ALLMIND combat OS online', tone: 'ember' },
-    { id: 3, text: 'Waiting for directive…', tone: 'normal' },
+    { id: 3, text: 'Voice uplink armed — tap VOICE or speak a directive', tone: 'normal' },
   ])
   const telemetry = useTelemetry(booted)
 
@@ -93,11 +109,22 @@ export default function App() {
       window.setTimeout(() => {
         const res = respondToCommand(cmd)
         pushLog(`ALLMIND › ${res.text}`, res.tone)
+        speakAllmind(res.text)
+        if (res.mode) setMode(res.mode)
         setSpeaking(false)
       }, 700 + Math.random() * 500)
     },
     [pushLog],
   )
+
+  const voice = useVoiceCommand(onCommand)
+
+  const onAcceptMission = (mission: Mission) => {
+    setActiveMission(mission)
+    setMode('hud')
+    pushLog(`SORTIE ACCEPTED › ${mission.codename}`, 'ember')
+    speakAllmind(`Sortie accepted. ${mission.codename}. ${mission.primary}`)
+  }
 
   return (
     <div className="hud-root">
@@ -136,8 +163,27 @@ export default function App() {
           <p className="brand">ALLMIND</p>
           <p className="brand-sub">NEURAL COMBAT INTERFACE · ARMORED CORE</p>
         </div>
+        <nav className="mode-nav" aria-label="Interface modes">
+          <button type="button" className={mode === 'hud' ? 'active' : ''} onClick={() => setMode('hud')}>
+            HUD
+          </button>
+          <button
+            type="button"
+            className={mode === 'briefing' ? 'active' : ''}
+            onClick={() => setMode('briefing')}
+          >
+            BRIEFING
+          </button>
+          <button
+            type="button"
+            className={mode === 'assembly' ? 'active' : ''}
+            onClick={() => setMode('assembly')}
+          >
+            ASSEMBLY
+          </button>
+        </nav>
         <div className="top-meta">
-          <span>SORTIE 07-RUBICON</span>
+          <span>{activeMission ? activeMission.codename : 'SORTIE STANDBY'}</span>
           <span className="sep" />
           <span>{clock}</span>
           <span className="sep" />
@@ -153,14 +199,25 @@ export default function App() {
 
         <section className="col col-center">
           <div className="center-stage">
-            <CoreOrb speaking={speaking} intensity={telemetry.en / 42} />
+            <CoreOrb speaking={speaking || voice.listening} intensity={telemetry.en / 42} />
             <FrameSchematic />
             <div className="center-copy">
               <h1>RAVEN</h1>
-              <p>Pilot uplink active. Issue a directive to ALLMIND.</p>
+              <p>
+                {activeMission
+                  ? `Active: ${activeMission.codename} — ${activeMission.sector}`
+                  : 'Pilot uplink active. Speak or type a directive.'}
+              </p>
             </div>
           </div>
-          <CommandBar onCommand={onCommand} disabled={!booted} />
+          <CommandBar
+            onCommand={onCommand}
+            disabled={!booted}
+            voiceSupported={voice.supported}
+            listening={voice.listening}
+            onToggleVoice={voice.toggle}
+            voiceError={voice.error}
+          />
         </section>
 
         <aside className="col col-right">
@@ -175,6 +232,30 @@ export default function App() {
         <span>OS: ALLMIND.6.42</span>
         <span>CORAL WATCH: AMBER</span>
       </footer>
+
+      <AnimatePresence>
+        {mode === 'briefing' ? (
+          <MissionBriefing
+            open
+            onClose={() => setMode('hud')}
+            onAccept={onAcceptMission}
+          />
+        ) : null}
+      </AnimatePresence>
+
+      {mode === 'assembly' ? (
+        <Suspense
+          fallback={
+            <div className="viewer-overlay">
+              <p className="boot-screen" style={{ position: 'relative', background: 'transparent' }}>
+                LOADING ASSEMBLY BAY…
+              </p>
+            </div>
+          }
+        >
+          <ACViewer3D open onClose={() => setMode('hud')} boosting={telemetry.boostReady && speaking} />
+        </Suspense>
+      ) : null}
     </div>
   )
 }

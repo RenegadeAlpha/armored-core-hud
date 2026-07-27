@@ -15,9 +15,21 @@ npm run dev
 - Live AP / EN / ACS / heat telemetry
 - Weapon bay readout and tactical radar sweep
 - Central ALLMIND core with AC frame schematic
-- Command bar — try `status`, `weapons`, `scan`, `boost`, `coral`, `mission`
-- Streaming system / Coral watch log
+- **Voice commands** (Web Speech API) + ALLMIND spoken replies
+- **Mission briefing** screen with accept-sortie flow
+- **3D assembly bay** (orbit / zoom Melander-line AC)
+- Command bar — try `status`, `weapons`, `scan`, `boost`, `coral`, `mission`, `assembly`
+
+### Modes
+
+Use the top nav or voice/text:
+
+| Mode | How |
+|------|-----|
+| HUD | Default combat interface |
+| BRIEFING | Sortie packages (or say “mission”) |
+| ASSEMBLY | 3D frame viewer (or say “assembly”) |
 
 ## Stack
 
-Vite · React · TypeScript · Framer Motion
+Vite · React · TypeScript · Framer Motion · Three.js / React Three Fiber
